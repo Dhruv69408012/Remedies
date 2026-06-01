@@ -21,6 +21,11 @@ export default function PaymentPage() {
 
   const handlePay = () => {
     setPaid(true);
+    if (hasProducts) {
+      sessionStorage.setItem('checkout-had-products', 'true');
+    } else {
+      sessionStorage.removeItem('checkout-had-products');
+    }
     setTimeout(() => router.push(hasProducts ? '/address' : '/show'), 1200);
   };
 

@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/context/LanguageContext';
 import translations from '@/lib/translations';
 
-const INITIAL = { fullName: '', phone: '', line1: '', line2: '', city: '', state: '', pin: '' };
+const INITIAL = { fullName: '', email: '', phone: '', line1: '', line2: '', city: '', state: '', pin: '' };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function AddressPage() {
   const router = useRouter();
@@ -20,6 +21,8 @@ export default function AddressPage() {
   const validate = () => {
     const errs = {};
     if (!form.fullName.trim()) errs.fullName = tr.address_err_name;
+    if (!form.email.trim()) errs.email = tr.address_err_email;
+    else if (!EMAIL_RE.test(form.email.trim())) errs.email = tr.address_err_email_invalid;
     if (!/^\d{10}$/.test(form.phone.trim())) errs.phone = tr.address_err_phone;
     if (!form.line1.trim()) errs.line1 = tr.address_err_line1;
     if (!form.city.trim()) errs.city = tr.address_err_city;
@@ -34,6 +37,7 @@ export default function AddressPage() {
     if (Object.keys(errs).length) { setErrors(errs); return; }
     setSubmitting(true);
     sessionStorage.setItem('delivery-address', JSON.stringify(form));
+    sessionStorage.setItem('checkout-had-products', 'true');
     setTimeout(() => router.push('/show'), 600);
   };
 
@@ -58,6 +62,7 @@ export default function AddressPage() {
         <form onSubmit={handleSubmit} noValidate>
           <div className="address-grid">
             {field('addr-name', tr.address_name, 'fullName', 'text', tr.address_ph_name, true)}
+            {field('addr-email', tr.address_email, 'email', 'email', tr.address_ph_email, true)}
             {field('addr-phone', tr.address_phone, 'phone', 'tel', tr.address_ph_phone)}
             {field('addr-pin', tr.address_pin, 'pin', 'text', tr.address_ph_pin)}
             {field('addr-line1', tr.address_line1, 'line1', 'text', tr.address_ph_line1, true)}

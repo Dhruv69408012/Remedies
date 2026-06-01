@@ -1,9 +1,11 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useLanguage } from '@/context/LanguageContext';
 import translations from '@/lib/translations';
+
+const AUTH_CHECK_INTERVAL_MS = 30_000;
 
 export default function ShowPage() {
   const router = useRouter();
@@ -13,21 +15,51 @@ export default function ShowPage() {
 
   const [remedies, setRemedies] = useState([]);
   const [address, setAddress] = useState(null);
+  const [requiresAuth, setRequiresAuth] = useState(false);
+  const [authValid, setAuthValid] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
   const hasCleared = useRef(false);
+
+  const checkAuth = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/me');
+      const data = await res.json();
+      setAuthValid(res.ok && data.valid);
+    } catch {
+      setAuthValid(false);
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (!hasCleared.current) {
       setRemedies([...cartRemedies]);
+      const hadProducts = sessionStorage.getItem('checkout-had-products') === 'true';
+      setRequiresAuth(hadProducts);
+
       try {
         const addr = sessionStorage.getItem('delivery-address');
         if (addr) setAddress(JSON.parse(addr));
-      } catch {}
+      } catch { /* ignore */ }
+
       clearCart();
       sessionStorage.removeItem('delivery-address');
+      sessionStorage.removeItem('checkout-had-products');
       hasCleared.current = true;
+
+      if (hadProducts) checkAuth();
+      else setAuthChecked(true);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!requiresAuth || !authValid) return undefined;
+
+    const interval = setInterval(checkAuth, AUTH_CHECK_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [requiresAuth, authValid, checkAuth]);
 
   useEffect(() => {
     const handler = (e) => { e.preventDefault(); e.returnValue = ''; };
@@ -48,6 +80,27 @@ export default function ShowPage() {
     );
   }
 
+  if (requiresAuth && authChecked && !authValid) {
+    return (
+      <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--gradient-bg)', padding: 24 }}>
+        <div style={{ textAlign: 'center', maxWidth: 440 }}>
+          <div style={{ fontSize: '3.5rem', marginBottom: 16 }}>🔒</div>
+          <h1 style={{ fontSize: '1.4rem', fontWeight: 700, marginBottom: 10 }}>{tr.show_session_expired_title}</h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 28, lineHeight: 1.6 }}>{tr.show_session_expired_text}</p>
+          <button id="show-relogin-btn" className="btn btn-primary" onClick={() => router.push('/')}>{tr.show_session_login}</button>
+        </div>
+      </main>
+    );
+  }
+
+  if (requiresAuth && !authChecked) {
+    return (
+      <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--gradient-bg)' }}>
+        <span className="spinner" style={{ width: 36, height: 36 }} />
+      </main>
+    );
+  }
+
   return (
     <main style={{ minHeight: '100vh', background: 'radial-gradient(ellipse 70% 50% at 50% -10%, rgba(124,58,237,0.25) 0%, transparent 60%), var(--gradient-bg)', padding: '40px 24px 80px' }}>
       <div style={{ maxWidth: 860, margin: '0 auto' }}>
@@ -58,6 +111,9 @@ export default function ShowPage() {
             {tr.show_title}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>{tr.show_selected(remedies.length)}</p>
+          {requiresAuth && (
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: 8 }}>{tr.show_auth_notice}</p>
+          )}
         </div>
 
         <div className="caution-banner" role="alert">
@@ -73,6 +129,7 @@ export default function ShowPage() {
             <p style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-light)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>{tr.show_delivery}</p>
             <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{address.fullName}</p>
             <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+              {address.email && (<>{address.email}<br /></>)}
               {address.line1}{address.line2 ? `, ${address.line2}` : ''}<br />
               {address.city}, {address.state} — {address.pin}<br />
               📞 {address.phone}

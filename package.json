@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "sync:products": "node scripts/sync-ingredients-to-products.mjs",
+    "sync:products-te": "node scripts/sync-ingredients-to-products.mjs te",
+    "sync:products-hi": "node scripts/sync-ingredients-to-products.mjs hi"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

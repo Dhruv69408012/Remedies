@@ -2,11 +2,8 @@ import { NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/mongodb';
 import { getUserModel } from '@/lib/models/User';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import { signToken, setAuthCookie } from '@/lib/auth';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret';
-
-// DB: papa-web2  |  Collection: users
 export async function POST(request) {
   try {
     const { username, password } = await request.json();
@@ -28,25 +25,18 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
     }
 
-    const token = jwt.sign(
-      { id: user._id.toString(), username: user.username, name: user.name },
-      JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = signToken({
+      id: user._id.toString(),
+      username: user.username,
+      name: user.name,
+    });
 
     const response = NextResponse.json({
       success: true,
       user: { username: user.username, name: user.name },
     });
 
-    response.cookies.set('auth-token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24,
-      path: '/',
-    });
-
+    setAuthCookie(response, token);
     return response;
   } catch (err) {
     console.error('Login error:', err);
